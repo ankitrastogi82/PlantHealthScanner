@@ -23,7 +23,7 @@ def find(pat,t=60,scroll=False):
     shot('FAIL'); print('NOT FOUND',pat); print(re.findall(r'(?:text|content-desc)="([^"]+)"',dump())); sys.exit(1)
 def tap(pat,**k):
     p=find(pat,**k); adb('shell','input','tap',*map(str,p)); print('tapped',pat,flush=True)
-time.sleep(25)
+adb('shell','settings','put','global','hide_error_dialogs','1');adb('shell','am','force-stop','com.google.android.apps.nexuslauncher');time.sleep(25)
 adb('push','smoke/leaf.jpg','/sdcard/Pictures/leaf.jpg')
 print(adb('shell','content','call','--uri','content://media/','--method','scan_volume','--arg','external_primary'));time.sleep(4);print(adb('shell','content','query','--uri','content://media/external/images/media','--projection','_data'))
 adb('shell','monkey','-p','com.ankitrastogi82.planthealthscanner','1')
