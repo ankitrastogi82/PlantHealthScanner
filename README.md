@@ -67,8 +67,11 @@ server on your computer by itself.
 ```powershell
 cd frontend
 npx yarn@1.22.22 install
-npx expo start
+npx yarn@1.22.22 start
 ```
+
+`npx expo start` does not work on Windows here, because of how this version of Yarn
+writes its shortcuts.
 
 Put your keys in `backend/.env` for real analysis and saved scans.
 

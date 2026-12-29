@@ -2,6 +2,7 @@ import base64
 import io
 import json
 
+import httpx
 import pytest
 from fastapi.testclient import TestClient
 from PIL import Image
@@ -141,3 +142,33 @@ def test_ai_replies(client, monkeypatch, reply, status):
         assert response.json()["is_sample"] is False
     else:
         assert client.get("/api/scans", headers=me).json() == []
+
+
+def test_openai_request(client, monkeypatch):
+    sent = {}
+
+    def openai(request):
+        sent["url"], sent["key"] = str(request.url), request.headers["Authorization"]
+        sent["body"] = json.loads(request.content)
+        if sent["key"] != "Bearer test":
+            return httpx.Response(401, json={"error": {"message": "Bad key sk-secret"}})
+        return httpx.Response(200, json={"choices": [{"message": {"content": json.dumps(GOOD)}}]})
+
+    real_client = httpx.AsyncClient
+    monkeypatch.setattr(
+        analysis.httpx,
+        "AsyncClient",
+        lambda **options: real_client(transport=httpx.MockTransport(openai), **options),
+    )
+    monkeypatch.delenv("OPENAI_BASE_URL", raising=False)
+
+    monkeypatch.setenv("OPENAI_API_KEY", " test\n")
+    assert scan(client, register(client)).json()["plant_name"] == "Tomato"
+    assert sent["url"] == "https://api.openai.com/v1/chat/completions"
+    image = sent["body"]["messages"][1]["content"][1]["image_url"]["url"]
+    assert image.startswith("data:image/jpeg;base64,")
+
+    monkeypatch.setenv("OPENAI_API_KEY", "wrong")
+    refused = scan(client, register(client))
+    assert refused.status_code == 502
+    assert "sk-secret" not in refused.text

@@ -3,7 +3,7 @@ import json
 import os
 from typing import List, Literal
 
-from openai import AsyncOpenAI
+import httpx
 from pydantic import BaseModel, ValidationError
 
 HealthStatus = Literal[
@@ -81,25 +81,34 @@ def parse_report(text: str) -> Report:
 
 
 async def _ask_openai(image_base64: str) -> str:
-    async with AsyncOpenAI(timeout=90, max_retries=1) as client:
-        reply = await client.chat.completions.create(
-            model=os.getenv("OPENAI_MODEL") or "gpt-5.2",
-            response_format={"type": "json_object"},
-            messages=[
-                {"role": "system", "content": SYSTEM_PROMPT},
-                {
-                    "role": "user",
-                    "content": [
-                        {"type": "text", "text": USER_PROMPT},
-                        {
-                            "type": "image_url",
-                            "image_url": {"url": f"data:image/jpeg;base64,{image_base64}"},
-                        },
-                    ],
-                },
-            ],
+    # Plain HTTP instead of the openai package: that package loads a compiled file
+    # (jiter) that Windows Smart App Control blocks on some computers.
+    base_url = (os.getenv("OPENAI_BASE_URL") or "https://api.openai.com/v1").rstrip("/")
+    async with httpx.AsyncClient(timeout=90) as client:
+        response = await client.post(
+            f"{base_url}/chat/completions",
+            headers={"Authorization": f"Bearer {os.environ['OPENAI_API_KEY'].strip()}"},
+            json={
+                "model": os.getenv("OPENAI_MODEL") or "gpt-5.2",
+                "response_format": {"type": "json_object"},
+                "messages": [
+                    {"role": "system", "content": SYSTEM_PROMPT},
+                    {
+                        "role": "user",
+                        "content": [
+                            {"type": "text", "text": USER_PROMPT},
+                            {
+                                "type": "image_url",
+                                "image_url": {"url": f"data:image/jpeg;base64,{image_base64}"},
+                            },
+                        ],
+                    },
+                ],
+            },
         )
-    return reply.choices[0].message.content or ""
+    if response.is_error:
+        raise AnalysisError(f"OpenAI answered {response.status_code}: {response.text[:500]}")
+    return response.json()["choices"][0]["message"]["content"] or ""
 
 
 async def analyze(image_base64: str) -> Report:
@@ -108,5 +117,5 @@ async def analyze(image_base64: str) -> Report:
     try:
         text = await _ask_openai(image_base64)
     except Exception as exc:
-        raise AnalysisError(f"The AI request failed: {exc}") from exc
+        raise AnalysisError(f"The AI request failed: {exc!r}") from exc
     return parse_report(text)
