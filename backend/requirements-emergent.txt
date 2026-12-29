@@ -1,0 +1,4 @@
+# Only needed when the server uses EMERGENT_LLM_KEY instead of OPENAI_API_KEY.
+--extra-index-url https://d33sy5i8bnduwe.cloudfront.net/simple/
+-r requirements.txt
+emergentintegrations==0.1.0

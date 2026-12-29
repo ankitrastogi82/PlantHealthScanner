@@ -1,0 +1,143 @@
+import base64
+import io
+import json
+
+import pytest
+from fastapi.testclient import TestClient
+from PIL import Image
+
+import analysis
+import server
+
+
+@pytest.fixture(scope="module")
+def client():
+    with TestClient(server.app) as test_client:
+        yield test_client
+
+
+def register(client):
+    token = client.post("/api/devices").json()["token"]
+    return {"Authorization": f"Bearer {token}"}
+
+
+def photo(size=(1600, 1200), exif=None):
+    buffer = io.BytesIO()
+    Image.new("RGB", size, (40, 160, 60)).save(buffer, "JPEG", **({"exif": exif} if exif else {}))
+    return base64.b64encode(buffer.getvalue()).decode()
+
+
+def scan(client, headers, image=None):
+    return client.post(
+        "/api/analyze-plant", json={"image_base64": image or photo()}, headers=headers
+    )
+
+
+def test_scans_need_a_token(client):
+    assert client.get("/api/scans").status_code == 401
+    assert client.get("/api/scans", headers={"Authorization": "Bearer nope"}).status_code == 401
+    assert scan(client, {}).status_code == 401
+    assert client.get("/api/scan-history").status_code == 404
+
+
+def test_one_device_cannot_reach_another_devices_scan(client):
+    mine, theirs = register(client), register(client)
+    scan_id = scan(client, mine).json()["id"]
+
+    assert client.get("/api/scans", headers=theirs).json() == []
+    assert client.get(f"/api/scans/{scan_id}", headers=theirs).status_code == 404
+    assert client.delete(f"/api/scans/{scan_id}", headers=theirs).status_code == 404
+    client.delete("/api/scans", headers=theirs)
+
+    assert client.get(f"/api/scans/{scan_id}", headers=mine).status_code == 200
+
+
+def test_history_and_delete(client):
+    me = register(client)
+    first, second = scan(client, me).json(), scan(client, me).json()
+    listed = client.get("/api/scans", headers=me).json()
+    assert [s["id"] for s in listed] == [second["id"], first["id"]]
+    assert "image_base64" not in listed[0]
+    assert listed[0]["timestamp"].endswith("Z")
+
+    assert client.delete(f"/api/scans/{first['id']}", headers=me).status_code == 204
+    assert len(client.get("/api/scans", headers=me).json()) == 1
+    assert client.delete("/api/scans", headers=me).status_code == 204
+    assert client.get("/api/scans", headers=me).json() == []
+
+
+def test_sample_report_is_labelled(client):
+    result = scan(client, register(client)).json()
+    assert result["is_sample"] is True
+    assert "sample report" in result["detailed_analysis"]
+
+
+def test_stored_photo_is_smaller_and_has_no_location(client):
+    exif = Image.Exif()
+    exif.get_ifd(0x8825)[1] = "N"
+    exif[0x010F] = "SecretCamera"
+    source = photo((3000, 2000), exif)
+    assert b"SecretCamera" in base64.b64decode(source)
+    result = scan(client, register(client), source).json()
+    raw = base64.b64decode(result["image_base64"].partition("base64,")[2])
+    stored = Image.open(io.BytesIO(raw))
+    assert max(stored.size) == 1280
+    assert not stored.getexif()
+    assert b"SecretCamera" not in raw
+
+
+def test_unreadable_photos_are_refused(client):
+    me = register(client)
+    assert scan(client, me, "not a photo!").status_code == 400
+    assert scan(client, me, base64.b64encode(b"plain text").decode()).status_code == 400
+    assert scan(client, me, photo((9000, 6000))).status_code == 413
+
+
+def test_daily_limits(client, monkeypatch):
+    me = register(client)
+    monkeypatch.setattr(server, "DAILY_SCANS_PER_DEVICE", 1)
+    assert scan(client, me).status_code == 200
+    assert scan(client, me).status_code == 429
+    monkeypatch.setattr(server, "DAILY_SCANS_PER_DEVICE", 20)
+    monkeypatch.setattr(server, "DAILY_SCANS_TOTAL", 0)
+    assert scan(client, register(client)).status_code == 429
+
+
+GOOD = {
+    "is_plant": True,
+    "plant_name": "Tomato",
+    "health_status": "Healthy",
+    "issues": [],
+    "remedies": ["Keep going"],
+    "detailed_analysis": "Looks good.",
+}
+
+
+@pytest.mark.parametrize(
+    "reply, status",
+    [
+        (json.dumps(GOOD), 200),
+        (f"```json\n{json.dumps(GOOD)}\n```", 200),
+        (json.dumps({"is_plant": False}), 422),
+        (json.dumps({**GOOD, "health_status": "Great"}), 502),
+        ("Sorry, I can't help with that.", 502),
+        (RuntimeError("key sk-secret rejected"), 502),
+    ],
+)
+def test_ai_replies(client, monkeypatch, reply, status):
+    async def fake_ask(_):
+        if isinstance(reply, Exception):
+            raise reply
+        return reply
+
+    monkeypatch.setenv("OPENAI_API_KEY", "test")
+    monkeypatch.setattr(analysis, "_ask_openai", fake_ask)
+    me = register(client)
+    response = scan(client, me)
+    assert response.status_code == status
+    assert "sk-secret" not in response.text
+    if status == 200:
+        assert response.json()["plant_name"] == "Tomato"
+        assert response.json()["is_sample"] is False
+    else:
+        assert client.get("/api/scans", headers=me).json() == []
