@@ -1,72 +1,89 @@
-name: Windows setup check
+name: Android app
+
+# Builds an installable Android app (APK). On main it is published on the
+# repository's Releases page, where a phone can download it.
 on:
   push:
-    branches: [claude/apk-smoke-test]
+    branches: [main]
+    paths: [frontend/**, .github/workflows/android.yml]
+  pull_request:
+    paths: [frontend/**, .github/workflows/android.yml]
+  workflow_dispatch:
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  win:
-    runs-on: windows-latest
-    timeout-minutes: 20
+  apk:
+    # After a merge, wait quietly until the server address has been set.
+    if: github.event_name != 'push' || vars.EXPO_PUBLIC_BACKEND_URL != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
     permissions:
-      contents: read
+      contents: write
     defaults:
       run:
-        shell: powershell
+        working-directory: frontend
     env:
-      EXPO_OFFLINE: 1
+      EXPO_PUBLIC_BACKEND_URL: ${{ vars.EXPO_PUBLIC_BACKEND_URL }}
     steps:
       - uses: actions/checkout@v7
         with:
-          path: My Projects/app
           persist-credentials: false
+
+      - name: Check the server address
+        run: |
+          case "$EXPO_PUBLIC_BACKEND_URL" in
+            https://*) ;;
+            "")
+              if [ "$GITHUB_EVENT_NAME" != pull_request ]; then
+                echo "::error::Set the EXPO_PUBLIC_BACKEND_URL variable under Settings > Secrets and variables > Actions > Variables."
+                exit 1
+              fi
+              echo "::notice::No server address is set, so this build only checks that the app compiles."
+              ;;
+            *)
+              echo "::error::EXPO_PUBLIC_BACKEND_URL must start with https://"
+              exit 1
+              ;;
+          esac
+
       - uses: actions/setup-node@v7
         with:
           node-version: 24
-      - uses: actions/setup-python@v6
+          cache: yarn
+          cache-dependency-path: frontend/yarn.lock
+
+      - uses: actions/setup-java@v6
         with:
-          python-version: 3.13
-      - name: Install
-        working-directory: My Projects/app/frontend
-        run: npx --yes yarn@1.22.22 install
-      - name: Launcher file
-        if: always()
-        working-directory: My Projects/app/frontend
-        run: Get-Content node_modules\.bin\expo.cmd
-      - name: npx expo
-        if: always()
-        working-directory: My Projects/app/frontend
-        run: npx expo --version
-      - name: yarn expo
-        if: always()
-        working-directory: My Projects/app/frontend
-        run: npx --yes yarn@1.22.22 expo --version
-      - name: typecheck
-        if: always()
-        working-directory: My Projects/app/frontend
-        run: npx --yes yarn@1.22.22 typecheck
-      - name: lint
-        if: always()
-        working-directory: My Projects/app/frontend
-        run: npx --yes yarn@1.22.22 lint
-      - name: yarn start serves the app
-        if: always()
-        working-directory: My Projects/app/frontend
+          distribution: temurin
+          java-version: 17
+
+      - run: yarn install --frozen-lockfile
+      - run: yarn typecheck
+      - run: yarn lint
+      - run: npx expo prebuild --platform android --no-install
+
+      # Real phones use the two ARM types. Leaving out the emulator ones halves the size.
+      - name: Build the APK
+        working-directory: frontend/android
+        run: ./gradlew :app:assembleRelease --no-daemon -PreactNativeArchitectures=armeabi-v7a,arm64-v8a
+
+      - run: mv android/app/build/outputs/apk/release/app-release.apk plant-health-scanner.apk
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: plant-health-scanner-apk
+          path: frontend/plant-health-scanner.apk
+
+      - name: Publish for download
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
-          $p = Start-Process cmd -ArgumentList '/c','npx --yes yarn@1.22.22 start > start.log 2>&1' -PassThru -NoNewWindow
-          $ok = $false
-          foreach ($i in 1..30) { Start-Sleep 2; try { $r = Invoke-WebRequest http://localhost:8081/status -UseBasicParsing -TimeoutSec 3; Write-Host $r.StatusCode; $ok = $true; break } catch {} }
-          Get-Content start.log
-          if (-not $ok) { exit 1 }
-          exit 0
-      - name: Server
-        if: always()
-        working-directory: My Projects/app/backend
-        run: |
-          python -m venv .venv
-          .venv\Scripts\python -m pip install -q -r requirements.txt
-          copy env.example .env
-          $p = Start-Process .venv\Scripts\python -ArgumentList '-m','uvicorn','server:app','--host','0.0.0.0','--port','8000' -PassThru -NoNewWindow
-          Start-Sleep 12
-          (Invoke-WebRequest http://127.0.0.1:8000/api/ -UseBasicParsing).Content
-          Stop-Process $p.Id
-          .venv\Scripts\python -m pip install -q -r requirements-dev.txt
-          .venv\Scripts\python -m pytest -q tests
+          gh release view android-latest >/dev/null 2>&1 || gh release create android-latest \
+            --target "$GITHUB_SHA" --latest --title "Android app" \
+            --notes "Download plant-health-scanner.apk on an Android phone and open it to install."
+          gh release upload android-latest plant-health-scanner.apk --clobber
