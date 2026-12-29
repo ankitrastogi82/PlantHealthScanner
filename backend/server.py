@@ -53,7 +53,7 @@ db = client[os.getenv("DB_NAME") or "plant_health"]
 async def lifespan(_: FastAPI):
     await db.devices.create_index("token_hash", unique=True)
     await db.plant_scans.create_index([("device_id", 1), ("timestamp", -1)])
-    if analysis.provider() == "sample":
+    if analysis.is_sample_mode():
         logger.warning("No AI key is set: every photo gets the same sample report")
     yield
     client.close()
@@ -176,7 +176,7 @@ def as_data_uri(jpeg: str) -> str:
 async def status():
     return {
         "message": "Plant Health Scanner API",
-        "sample_mode": analysis.provider() == "sample",
+        "sample_mode": analysis.is_sample_mode(),
     }
 
 
@@ -204,7 +204,7 @@ async def analyze_plant(request: AnalyzeRequest, device_id: str = Depends(curren
         detailed_analysis=report.detailed_analysis,
         image_base64=as_data_uri(photo),
         thumbnail=as_data_uri(thumbnail),
-        is_sample=analysis.provider() == "sample",
+        is_sample=analysis.is_sample_mode(),
         timestamp=datetime.now(timezone.utc),
     )
     await db.plant_scans.insert_one({**scan.model_dump(), "device_id": device_id})

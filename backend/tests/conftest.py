@@ -7,6 +7,5 @@ from pathlib import Path
 os.environ["MONGO_URL"] = os.getenv("TEST_MONGO_URL", "")
 os.environ["DB_NAME"] = "plant_health_test"
 os.environ["OPENAI_API_KEY"] = ""
-os.environ["EMERGENT_LLM_KEY"] = ""
 
 sys.path.insert(0, str(Path(__file__).parent.parent))

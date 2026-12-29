@@ -91,7 +91,10 @@ export default function Home() {
         ) : error ? (
           <Button icon="refresh" label="Try again" onPress={refresh} busy={refreshing} />
         ) : (
-          <ActivityIndicator color={colors.primary} />
+          <View style={styles.loading}>
+            <ActivityIndicator color={colors.primary} />
+            <Text style={styles.empty}>Loading. The first time can take a minute.</Text>
+          </View>
         )
       }
       renderItem={({ item }) => (
@@ -131,6 +134,7 @@ const styles = StyleSheet.create({
   intro: { fontSize: 16, lineHeight: 23, color: colors.muted },
   section: { fontSize: 19, fontWeight: '700', color: colors.text, marginTop: 14 },
   empty: { fontSize: 15, color: colors.muted },
+  loading: { gap: 10, alignItems: 'center' },
   row: {
     flexDirection: 'row',
     alignItems: 'center',

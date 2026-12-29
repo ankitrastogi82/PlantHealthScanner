@@ -1,9 +1,9 @@
-"""Turns a plant photo into a health report using whichever AI key is set."""
+"""Turns a plant photo into a health report using OpenAI."""
 import json
 import os
-import uuid
 from typing import List, Literal
 
+from openai import AsyncOpenAI
 from pydantic import BaseModel, ValidationError
 
 HealthStatus = Literal[
@@ -65,12 +65,8 @@ SAMPLE_REPORT = Report(
 )
 
 
-def provider() -> str:
-    if os.getenv("OPENAI_API_KEY"):
-        return "openai"
-    if os.getenv("EMERGENT_LLM_KEY"):
-        return "emergent"
-    return "sample"
+def is_sample_mode() -> bool:
+    return not os.getenv("OPENAI_API_KEY")
 
 
 def parse_report(text: str) -> Report:
@@ -85,8 +81,6 @@ def parse_report(text: str) -> Report:
 
 
 async def _ask_openai(image_base64: str) -> str:
-    from openai import AsyncOpenAI
-
     async with AsyncOpenAI(timeout=90, max_retries=1) as client:
         reply = await client.chat.completions.create(
             model=os.getenv("OPENAI_MODEL") or "gpt-5.2",
@@ -108,26 +102,11 @@ async def _ask_openai(image_base64: str) -> str:
     return reply.choices[0].message.content or ""
 
 
-async def _ask_emergent(image_base64: str) -> str:
-    from emergentintegrations.llm.chat import ImageContent, LlmChat, UserMessage
-
-    chat = LlmChat(
-        api_key=os.environ["EMERGENT_LLM_KEY"],
-        session_id=str(uuid.uuid4()),
-        system_message=SYSTEM_PROMPT,
-    ).with_model("openai", os.getenv("OPENAI_MODEL") or "gpt-5.2")
-    return await chat.send_message(
-        UserMessage(text=USER_PROMPT, file_contents=[ImageContent(image_base64=image_base64)])
-    )
-
-
 async def analyze(image_base64: str) -> Report:
-    chosen = provider()
-    if chosen == "sample":
+    if is_sample_mode():
         return SAMPLE_REPORT
-    ask = _ask_openai if chosen == "openai" else _ask_emergent
     try:
-        text = await ask(image_base64)
+        text = await _ask_openai(image_base64)
     except Exception as exc:
         raise AnalysisError(f"The AI request failed: {exc}") from exc
     return parse_report(text)

@@ -33,6 +33,9 @@ function findServer(): string | null {
   return host ? `http://${host}:8000` : null;
 }
 
+// Free hosting puts the server to sleep, and waking it takes about a minute.
+const WAKE_UP_MS = 90_000;
+
 let registering: Promise<string> | null = null;
 
 async function send(path: string, init: RequestInit, timeoutMs: number): Promise<Response> {
@@ -58,7 +61,7 @@ async function getToken(): Promise<string> {
   if (saved) return saved;
   // Requests made at the same moment share one registration.
   registering ??= (async () => {
-    const response = await send('/devices', { method: 'POST' }, 15_000);
+    const response = await send('/devices', { method: 'POST' }, WAKE_UP_MS);
     if (!response.ok) throw new ApiError('The server is not ready. Please try again.');
     const { token } = await response.json();
     await saveToken(token);
@@ -71,7 +74,7 @@ async function getToken(): Promise<string> {
 
 async function request<T>(
   path: string,
-  { method = 'GET', body, timeoutMs = 20_000 }: { method?: string; body?: unknown; timeoutMs?: number } = {},
+  { method = 'GET', body, timeoutMs = WAKE_UP_MS }: { method?: string; body?: unknown; timeoutMs?: number } = {},
   retried = false,
 ): Promise<T> {
   const token = await getToken();
