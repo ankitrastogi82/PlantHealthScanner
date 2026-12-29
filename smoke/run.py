@@ -20,11 +20,11 @@ def find(pat,t=60,scroll=False):
 def tap(pat,**k):
     p=find(pat,**k); adb('shell','input','tap',*map(str,p)); print('tapped',pat,flush=True)
 adb('push','smoke/leaf.jpg','/sdcard/Pictures/leaf.jpg')
-adb('shell','am','broadcast','-a','android.intent.action.MEDIA_SCANNER_SCAN_FILE','-d','file:///sdcard/Pictures/leaf.jpg')
+print(adb('shell','content','call','--uri','content://media/','--method','scan_volume','--arg','external_primary'));time.sleep(4);print(adb('shell','content','query','--uri','content://media/external/images/media','--projection','_data'))
 adb('shell','monkey','-p','com.ankitrastogi82.planthealthscanner','1')
 find('Your past scans will show up here',t=90);shot('1home');print('home + server ok',flush=True)
 tap('Choose from gallery');time.sleep(5);shot('2picker')
-tap('Photo taken|Media item|leaf.jpg',t=40);time.sleep(3)
+tap('Photo taken|Media item|leaf.jpg|Photo ',t=40);time.sleep(3)
 tap('Check this plant');find('Sample report');shot('3report');print('scan ok',flush=True)
 tap('Share as a picture',scroll=True);time.sleep(6);shot('4sharepic')
 top=adb('shell','dumpsys','activity','activities');print('chooser' , re.findall(r'topResumedActivity.*',top));adb('shell','input','keyevent','4');time.sleep(3)

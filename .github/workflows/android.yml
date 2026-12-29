@@ -13,6 +13,7 @@ jobs:
     timeout-minutes: 60
     permissions:
       contents: read
+      actions: read
     defaults:
       run:
         working-directory: frontend
@@ -23,35 +24,10 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
-          cache: yarn
-          cache-dependency-path: frontend/yarn.lock
-
-      - uses: actions/setup-java@v6
-        with:
-          distribution: temurin
-          java-version: 17
-
-      - run: yarn install --frozen-lockfile
-      - run: yarn typecheck
-      - run: yarn lint
-      - run: npx expo prebuild --platform android --no-install
-      - run: sed -i 's/<application /<application android:usesCleartextTraffic="true" /' android/app/src/main/AndroidManifest.xml
-
-      # Real phones use the two ARM types. Leaving out the emulator ones halves the size.
-      - name: Build the APK
-        working-directory: frontend/android
-        run: ./gradlew :app:assembleRelease --no-daemon -PreactNativeArchitectures=x86_64
-
-      - run: mv android/app/build/outputs/apk/release/app-release.apk plant-health-scanner.apk
-
-      - uses: actions/upload-artifact@v7
-        with:
-          name: plant-health-scanner-apk
-          path: frontend/plant-health-scanner.apk
-
+      - run: gh run download 52553023069 -n plant-health-scanner-apk
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
       - name: Server
         working-directory: backend
         run: |
@@ -73,7 +49,10 @@ jobs:
             python3 smoke/run.py > shots/log.txt 2>&1 || true
             adb logcat -d > shots/logcat.txt
       - if: always()
-        run: cat ../shots/log.txt; grep -E "FATAL|AndroidRuntime|ReactNativeJS" ../shots/logcat.txt | head -40; cat /tmp/server.log
+        working-directory: .
+        run: |
+          cat shots/log.txt; grep -E "FATAL|E AndroidRuntime|ReactNativeJS" shots/logcat.txt | head -40; cat /tmp/server.log
+          python3 smoke/sheet.py
       - if: always()
         uses: actions/upload-artifact@v7
         with:
