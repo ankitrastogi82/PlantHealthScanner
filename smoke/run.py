@@ -9,6 +9,10 @@ def find(pat,t=60,scroll=False):
     end=time.time()+t
     while time.time()<end:
         x=dump()
+        if "responding" in x:
+            m=re.search(r'text="Wait"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"',x)
+            if m:
+                a=list(map(int,m.groups())); adb('shell','input','tap',str((a[0]+a[2])//2),str((a[1]+a[3])//2)); time.sleep(3); continue
         for m in re.finditer(r'<node [^>]*>',x):
             s=m.group(0)
             if re.search(r'(text|content-desc)="[^"]*('+pat+')',s):
@@ -19,6 +23,7 @@ def find(pat,t=60,scroll=False):
     shot('FAIL'); print('NOT FOUND',pat); print(re.findall(r'(?:text|content-desc)="([^"]+)"',dump())); sys.exit(1)
 def tap(pat,**k):
     p=find(pat,**k); adb('shell','input','tap',*map(str,p)); print('tapped',pat,flush=True)
+time.sleep(25)
 adb('push','smoke/leaf.jpg','/sdcard/Pictures/leaf.jpg')
 print(adb('shell','content','call','--uri','content://media/','--method','scan_volume','--arg','external_primary'));time.sleep(4);print(adb('shell','content','query','--uri','content://media/external/images/media','--projection','_data'))
 adb('shell','monkey','-p','com.ankitrastogi82.planthealthscanner','1')
