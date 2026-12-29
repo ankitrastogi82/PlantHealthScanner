@@ -1,62 +1,86 @@
-name: Android app
-
-# Builds an installable Android app (APK). On main it is published on the
-# repository's Releases page, where a phone can download it.
+name: Windows setup check
 on:
   push:
     branches: [claude/apk-smoke-test]
-
 jobs:
-  apk:
-    # After a merge, wait quietly until the server address has been set.
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
+  win:
+    runs-on: windows-latest
+    timeout-minutes: 20
     permissions:
       contents: read
-      actions: read
     defaults:
       run:
-        working-directory: frontend
+        shell: powershell
     env:
-      EXPO_PUBLIC_BACKEND_URL: http://10.0.2.2:8000
+      EXPO_OFFLINE: 1
     steps:
       - uses: actions/checkout@v7
         with:
+          path: My Projects/app
+          ref: claude/mobile-prototype
+          fetch-depth: 0
           persist-credentials: false
-
-      - run: gh run download 52553023069 -n plant-health-scanner-apk
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - uses: actions/setup-python@v6
+        with:
+          python-version: 3.13
+      - name: Update an older copy with local edits
+        working-directory: My Projects/app
+        run: |
+          git reset -q --hard 79c3f88
+          Set-Content backend/.env "DB_NAME=kept"
+          Add-Content README.md "local edit"
+          git config user.email t@example.com; git config user.name t
+          git stash
+          git switch claude/mobile-prototype
+          git pull origin claude/mobile-prototype
+          git log --oneline -1
+          Get-Content backend/.env
+          if (-not (Select-String -Quiet httpx backend/requirements.txt)) { exit 1 }
+      - name: Install
+        working-directory: My Projects/app/frontend
+        run: npx --yes yarn@1.22.22 install
+      - name: Launcher file
+        if: always()
+        working-directory: My Projects/app/frontend
+        run: Get-Content node_modules\.bin\expo.cmd
+      - name: npx expo
+        if: always()
+        working-directory: My Projects/app/frontend
+        run: npx expo --version
+      - name: yarn expo
+        if: always()
+        working-directory: My Projects/app/frontend
+        run: npx --yes yarn@1.22.22 expo --version
+      - name: typecheck
+        if: always()
+        working-directory: My Projects/app/frontend
+        run: npx --yes yarn@1.22.22 typecheck
+      - name: lint
+        if: always()
+        working-directory: My Projects/app/frontend
+        run: npx --yes yarn@1.22.22 lint
+      - name: yarn start serves the app
+        if: always()
+        working-directory: My Projects/app/frontend
+        run: |
+          $p = Start-Process cmd -ArgumentList '/c','npx --yes yarn@1.22.22 start > start.log 2>&1' -PassThru -NoNewWindow
+          $ok = $false
+          foreach ($i in 1..30) { Start-Sleep 2; try { $r = Invoke-WebRequest http://localhost:8081/status -UseBasicParsing -TimeoutSec 3; Write-Host $r.StatusCode; $ok = $true; break } catch {} }
+          Get-Content start.log
+          if (-not $ok) { exit 1 }
+          exit 0
       - name: Server
-        working-directory: backend
+        if: always()
+        working-directory: My Projects/app/backend
         run: |
-          pip install -q -r requirements.txt
-          nohup python -m uvicorn server:app --host 0.0.0.0 --port 8000 > /tmp/server.log 2>&1 &
-      - run: |
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
-          mkdir -p ../shots
-      - uses: reactivecircus/android-emulator-runner@v2
-        with:
-          api-level: 34
-          arch: x86_64
-          target: google_apis
-          profile: pixel_6
-          cores: 4
-          ram-size: 4096M
-          script: |
-            adb install frontend/plant-health-scanner.apk
-            adb logcat -c
-            python3 smoke/run.py > shots/log.txt 2>&1 || true
-            adb logcat -d > shots/logcat.txt
-      - if: always()
-        working-directory: .
-        run: |
-          cat shots/log.txt; grep -E "FATAL|E AndroidRuntime|ReactNativeJS" shots/logcat.txt | head -40; cat /tmp/server.log
-          python3 smoke/sheet.py
-      - if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: shots
-          path: shots
+          python -m venv .venv
+          .venv\Scripts\python -m pip install -q -r requirements.txt
+          $p = Start-Process .venv\Scripts\python -ArgumentList '-m','uvicorn','server:app','--host','0.0.0.0','--port','8000' -PassThru -NoNewWindow
+          Start-Sleep 12
+          (Invoke-WebRequest http://127.0.0.1:8000/api/ -UseBasicParsing).Content
+          Stop-Process $p.Id
+          .venv\Scripts\python -m pip install -q -r requirements-dev.txt
+          .venv\Scripts\python -m pytest -q tests
