@@ -32,8 +32,9 @@ export default function About() {
     <ScrollView contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 24 }]}>
       <Card title="Your photos" icon="lock-closed">
         <Text style={styles.body}>
-          Photos are sent to our server and to an AI service (OpenAI) to be checked. Location and
-          camera details are removed first by our server.
+          Photos are sent to our server, then to an AI service to be checked. That service is
+          OpenRouter, which passes them to the company that runs the AI model. Our server removes
+          location and camera details first.
         </Text>
         <Text style={styles.body}>
           Your scans are saved so you can look back at them. Other people using the app cannot open

@@ -1,4 +1,4 @@
-"""Turns a plant photo into a health report using OpenAI."""
+"""Turns a plant photo into a health report using OpenRouter."""
 import json
 import os
 from typing import List, Literal
@@ -81,6 +81,7 @@ def parse_report(text: str) -> Report:
 
 
 async def _ask_openai(image_base64: str) -> str:
+    # OpenRouter accepts the same requests as OpenAI.
     # Plain HTTP instead of the openai package: that package loads a compiled file
     # (jiter) that Windows Smart App Control blocks on some computers.
     base_url = (os.getenv("OPENAI_BASE_URL") or "https://openrouter.ai/api/v1").rstrip("/")
@@ -89,7 +90,7 @@ async def _ask_openai(image_base64: str) -> str:
             f"{base_url}/chat/completions",
             headers={"Authorization": f"Bearer {os.environ['OPENAI_API_KEY'].strip()}"},
             json={
-                "model": os.getenv("OPENAI_MODEL") or "gpt-5.2",
+                "model": os.getenv("OPENAI_MODEL") or "openai/gpt-5.2",
                 "response_format": {"type": "json_object"},
                 "messages": [
                     {"role": "system", "content": SYSTEM_PROMPT},
@@ -107,7 +108,7 @@ async def _ask_openai(image_base64: str) -> str:
             },
         )
     if response.is_error:
-        raise AnalysisError(f"OpenAI answered {response.status_code}: {response.text[:500]}")
+        raise AnalysisError(f"The AI service answered {response.status_code}: {response.text[:500]}")
     return response.json()["choices"][0]["message"]["content"] or ""
 
 

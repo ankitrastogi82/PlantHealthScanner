@@ -5,24 +5,26 @@ and what to do about it. Past scans stay on the home screen, and a report can be
 shared on WhatsApp, as a picture or as a text file.
 
 - `frontend/`: the Android app (Expo SDK 58, React Native)
-- `backend/`: the server (FastAPI, MongoDB, OpenAI)
+- `backend/`: the server (FastAPI, MongoDB, OpenRouter)
 
-The app talks only to your server. The server talks to OpenAI and to the database, so
+The app talks only to your server. The server talks to OpenRouter and to the database, so
 your keys never reach the phone.
 
 ## Keys and settings
 
 | Name | Where to set it | Needed? | What it is |
 | --- | --- | --- | --- |
-| `OPENAI_API_KEY` | Render, on the service's Environment page | Yes | Secret key from [platform.openai.com/api-keys](https://platform.openai.com/api-keys). Without it, every photo gets a sample report. |
+| `OPENAI_API_KEY` | Render, on the service's Environment page | Yes | Secret key from [OpenRouter](https://openrouter.ai/settings/keys). Without it, every photo gets a sample report. |
 | `MONGO_URL` | Render, on the service's Environment page | Yes | MongoDB Atlas connection string, with the password filled in. Without it, scans are lost on every restart. |
 | `EXPO_PUBLIC_BACKEND_URL` | GitHub, under Settings > Secrets and variables > Actions > **Variables** | Yes | Your server's `https://` address, with no `/api` at the end. Not a secret. |
-| `OPENAI_MODEL` | Render | No | Defaults to `gpt-5.2`. |
+| `OPENAI_MODEL` | Render | No | Any [OpenRouter model](https://openrouter.ai/models) that accepts images. Defaults to `openai/gpt-5.2`. |
+| `OPENAI_BASE_URL` | Render | No | Defaults to OpenRouter. To use an OpenAI key instead, set `https://api.openai.com/v1` here and `gpt-5.2` as the model. |
 | `DB_NAME` | Render | No | Defaults to `plant_health`. |
 | `DAILY_SCANS_PER_DEVICE` | Render | No | Defaults to 20. |
 | `DAILY_SCANS_TOTAL` | Render | No | Defaults to 200. |
 
-Never put the first two in the code, in GitHub variables or in the app.
+Never put the first two in the code, in `env.example`, in GitHub variables or in the app.
+On your own computer they go in `backend/.env`, which Git ignores.
 
 ## Put it online
 

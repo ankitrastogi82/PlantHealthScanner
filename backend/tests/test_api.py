@@ -164,7 +164,7 @@ def test_openai_request(client, monkeypatch):
 
     monkeypatch.setenv("OPENAI_API_KEY", " test\n")
     assert scan(client, register(client)).json()["plant_name"] == "Tomato"
-    assert sent["url"] == "https://api.openai.com/v1/chat/completions"
+    assert sent["url"] == "https://openrouter.ai/api/v1/chat/completions"
     image = sent["body"]["messages"][1]["content"][1]["image_url"]["url"]
     assert image.startswith("data:image/jpeg;base64,")
 
