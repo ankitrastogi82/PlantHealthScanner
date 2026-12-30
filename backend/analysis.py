@@ -83,7 +83,7 @@ def parse_report(text: str) -> Report:
 async def _ask_openai(image_base64: str) -> str:
     # Plain HTTP instead of the openai package: that package loads a compiled file
     # (jiter) that Windows Smart App Control blocks on some computers.
-    base_url = (os.getenv("OPENAI_BASE_URL") or "https://api.openai.com/v1").rstrip("/")
+    base_url = (os.getenv("OPENAI_BASE_URL") or "https://openrouter.ai/api/v1").rstrip("/")
     async with httpx.AsyncClient(timeout=90) as client:
         response = await client.post(
             f"{base_url}/chat/completions",
