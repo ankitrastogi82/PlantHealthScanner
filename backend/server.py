@@ -2,6 +2,7 @@ import base64
 import binascii
 import hashlib
 import io
+import ipaddress
 import logging
 import os
 import secrets
@@ -9,14 +10,14 @@ import uuid
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import List
+from typing import Annotated, List
 
 from dotenv import load_dotenv
-from fastapi import APIRouter, Depends, FastAPI, HTTPException, Response
+from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request, Response
 from fastapi.concurrency import run_in_threadpool
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from PIL import Image, ImageOps
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StringConstraints
 from pymongo import ReturnDocument
 from starlette.middleware.cors import CORSMiddleware
 
@@ -85,21 +86,55 @@ async def current_device(
     return device["id"]
 
 
+def client_ip(request: Request) -> str | None:
+    """The public address of the person's network, as seen by the server.
+
+    On Render the direct connection comes from Render's proxy, which passes the real
+    address on in a header. Anywhere else those headers could be made up by the
+    caller, so they are ignored.
+    """
+    if os.getenv("RENDER"):
+        forwarded = request.headers.get("x-forwarded-for", "").split(",")[0]
+        for value in (request.headers.get("cf-connecting-ip", ""), forwarded):
+            try:
+                return str(ipaddress.ip_address(value.strip()))
+            except ValueError:
+                continue
+    return request.client.host if request.client else None
+
+
+class Profile(BaseModel):
+    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)]
+
+
+def profile_fields(profile: Profile, request: Request) -> dict:
+    return {"name": profile.name, "client_ip": client_ip(request)}
+
+
 class DeviceToken(BaseModel):
     token: str
 
 
 @api.post("/devices", response_model=DeviceToken, status_code=201)
-async def register_device():
+async def register_device(request: Request, profile: Profile | None = None):
     token = secrets.token_urlsafe(32)
     await db.devices.insert_one(
         {
             "id": str(uuid.uuid4()),
             "token_hash": hash_token(token),
             "created_at": datetime.now(timezone.utc),
+            **(profile_fields(profile, request) if profile else {}),
         }
     )
     return DeviceToken(token=token)
+
+
+@api.put("/profile", status_code=204)
+async def save_profile(
+    profile: Profile, request: Request, device_id: str = Depends(current_device)
+):
+    await db.devices.update_one({"id": device_id}, {"$set": profile_fields(profile, request)})
+    return Response(status_code=204)
 
 
 # ---------- Scans ----------
@@ -250,6 +285,8 @@ async def delete_scan(scan_id: str, device_id: str = Depends(current_device)):
 @api.delete("/scans", status_code=204)
 async def delete_all_scans(device_id: str = Depends(current_device)):
     await db.plant_scans.delete_many({"device_id": device_id})
+    # Clearing the history also forgets who the person is. The app then asks again.
+    await db.devices.update_one({"id": device_id}, {"$unset": {"name": "", "client_ip": ""}})
     return Response(status_code=204)
 
 

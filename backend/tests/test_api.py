@@ -67,6 +67,60 @@ def test_history_and_delete(client):
     assert client.get("/api/scans", headers=me).json() == []
 
 
+def saved_device(client, headers):
+    token_hash = server.hash_token(headers["Authorization"].removeprefix("Bearer "))
+    return client.portal.call(server.db.devices.find_one, {"token_hash": token_hash})
+
+
+def test_name_and_ip_are_saved_until_the_history_is_deleted(client):
+    me, other = register(client), register(client)
+    assert client.put("/api/profile", json={"name": "Asha"}).status_code == 401
+    for headers, name in ((me, "  Asha  "), (other, "Ravi")):
+        assert client.put("/api/profile", json={"name": name}, headers=headers).status_code == 204
+    saved = saved_device(client, me)
+    assert (saved["name"], saved["client_ip"]) == ("Asha", "testclient")
+
+    # Deleting a single scan keeps the name, even when it is the last one.
+    scan_id = scan(client, me).json()["id"]
+    client.delete(f"/api/scans/{scan_id}", headers=me)
+    assert saved_device(client, me)["name"] == "Asha"
+
+    client.delete("/api/scans", headers=me)
+    assert not {"name", "client_ip"} & saved_device(client, me).keys()
+    assert saved_device(client, other)["name"] == "Ravi"
+
+
+def test_a_name_can_be_sent_when_registering(client):
+    token = client.post("/api/devices", json={"name": "Asha"}).json()["token"]
+    saved = saved_device(client, {"Authorization": f"Bearer {token}"})
+    assert (saved["name"], saved["client_ip"]) == ("Asha", "testclient")
+
+
+@pytest.mark.parametrize("name", ["", "   ", "x" * 81, None])
+def test_bad_names_are_refused(client, name):
+    me = register(client)
+    assert client.put("/api/profile", json={"name": name}, headers=me).status_code == 422
+
+
+@pytest.mark.parametrize(
+    "on_render, headers, expected",
+    [
+        (True, {"CF-Connecting-IP": "203.0.113.7", "X-Forwarded-For": "1.1.1.1"}, "203.0.113.7"),
+        (True, {"X-Forwarded-For": "2001:db8::1, 10.0.0.1"}, "2001:db8::1"),
+        (True, {"X-Forwarded-For": "made up"}, "testclient"),
+        (False, {"CF-Connecting-IP": "203.0.113.7", "X-Forwarded-For": "1.1.1.1"}, "testclient"),
+    ],
+)
+def test_client_ip(client, monkeypatch, on_render, headers, expected):
+    if on_render:
+        monkeypatch.setenv("RENDER", "true")
+    else:
+        monkeypatch.delenv("RENDER", raising=False)
+    me = register(client)
+    client.put("/api/profile", json={"name": "Asha"}, headers={**me, **headers})
+    assert saved_device(client, me)["client_ip"] == expected
+
+
 def test_sample_report_is_labelled(client):
     result = scan(client, register(client)).json()
     assert result["is_sample"] is True

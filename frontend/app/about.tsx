@@ -14,7 +14,7 @@ export default function About() {
   const [error, setError] = useState<string | null>(null);
 
   const removeAll = async () => {
-    if (!(await confirmDelete('Delete all your scans?', 'Every photo and report will be gone for good.'))) {
+    if (!(await confirmDelete('Delete all your scans?', 'Every photo and report, and your saved name, will be gone for good.'))) {
       return;
     }
     setBusy(true);
@@ -41,6 +41,17 @@ export default function About() {
           them. They are tied to this phone, so they do not move to a new one.
         </Text>
       </Card>
+      <Card title="Your name and IP address" icon="person">
+        <Text style={styles.body}>
+          Our server saves the name you enter and the IP address you entered it from. They are not
+          sent to the AI service. Your name is also remembered on this device, so you are asked only
+          once.
+        </Text>
+        <Text style={styles.body}>
+          Deleting all your scans also deletes your name and IP address. The app then asks for your
+          name again.
+        </Text>
+      </Card>
       <Card title="About the reports" icon="leaf">
         <Text style={styles.body}>
           Reports are written by AI and can be wrong. Ask a local plant expert before you use
@@ -49,7 +60,7 @@ export default function About() {
       </Card>
       {error && <Notice tone="error">{error}</Notice>}
       {deleted ? (
-        <Text style={styles.body}>All your scans have been deleted.</Text>
+        <Text style={styles.body}>All your scans and your name have been deleted.</Text>
       ) : (
         <Button look="danger" icon="trash" label="Delete all my scans" onPress={removeAll} busy={busy} />
       )}

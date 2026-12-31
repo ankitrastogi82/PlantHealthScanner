@@ -4,13 +4,30 @@ import { useCallback, useState } from 'react';
 import { ActivityIndicator, FlatList, Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { NameForm } from '@/components/name-form';
 import { Button, Notice, StatusBadge } from '@/components/ui';
 import { errorMessage, listScans, type ScanSummary } from '@/lib/api';
+import { readName } from '@/lib/name';
 import { choosePhoto } from '@/lib/photo';
 import { scanTitle } from '@/lib/share';
 import { colors } from '@/lib/theme';
 
 export default function Home() {
+  // undefined while it is being read, null when the person has not given one yet.
+  const [name, setName] = useState<string | null>();
+
+  // Runs on every visit, because deleting the history also clears the name.
+  useFocusEffect(
+    useCallback(() => {
+      readName().then(setName, () => setName(null));
+    }, []),
+  );
+
+  if (name === undefined) return null;
+  return name ? <Scans /> : <NameForm onSaved={setName} />;
+}
+
+function Scans() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const [scans, setScans] = useState<ScanSummary[] | null>(null);

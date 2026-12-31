@@ -85,6 +85,23 @@ only to the app that made it. Location and camera details are removed from photo
 There is no login yet, so scans do not move to a new phone and are lost if the app is
 uninstalled.
 
+## Names and IP addresses
+
+The app asks for a name the first time it opens and remembers it on that device. It asks
+again only after "Delete all my scans", or when the app's or browser's data is cleared.
+Deleting single scans does not count.
+
+The server saves the name and the IP address it was sent from in the `devices` collection,
+as `name` and `client_ip`. In Atlas, open Browse Collections, then `plant_health` and
+`devices`. "Delete all my scans" removes both. The `device_id` on each scan matches the
+`id` of its device.
+
+The server reads the IP address from the connection, because an app or web page cannot
+see its own public address. On your own computer it is a local address such as
+`127.0.0.1` or `192.168.1.5`. On Render it comes from the headers that Render's proxy
+sets. Behind any other proxy you would save the proxy's address instead, so check
+`client_ip` in `backend/server.py` if you change hosting.
+
 ## Before a Play Store release
 
 The downloadable app is signed with the shared test key that Expo provides. That is fine

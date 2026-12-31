@@ -1,6 +1,7 @@
 import Constants from 'expo-constants';
 import { Platform } from 'react-native';
 
+import { forgetName, readName, rememberName } from './name';
 import { clearToken, readToken, saveToken } from './token';
 
 export interface ScanSummary {
@@ -69,7 +70,16 @@ async function getToken(): Promise<string> {
   if (saved) return saved;
   // Requests made at the same moment share one registration.
   registering ??= (async () => {
-    const response = await send('/devices', { method: 'POST' }, WAKE_UP_MS);
+    // A name is already known here if the server's data was reset.
+    const name = await readName();
+    const init: RequestInit = name
+      ? {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ name }),
+        }
+      : { method: 'POST' };
+    const response = await send('/devices', init, WAKE_UP_MS);
     if (!response.ok) throw new ApiError('The server is not ready. Please try again.');
     const { token } = await response.json();
     await saveToken(token);
@@ -119,7 +129,18 @@ export const listScans = () => request<ScanSummary[]>('/scans');
 export const getScan = (id: string) => request<Scan>(`/scans/${encodeURIComponent(id)}`);
 export const deleteScan = (id: string) =>
   request<void>(`/scans/${encodeURIComponent(id)}`, { method: 'DELETE' });
-export const deleteAllScans = () => request<void>('/scans', { method: 'DELETE' });
+
+/** Also makes the server forget the name, so the app asks for it again. */
+export async function deleteAllScans() {
+  await request<void>('/scans', { method: 'DELETE' });
+  await forgetName();
+}
+
+/** The server adds the IP address itself, because an app cannot see its own public one. */
+export async function saveName(name: string) {
+  await request<void>('/profile', { method: 'PUT', body: { name } });
+  await rememberName(name);
+}
 
 export const errorMessage = (error: unknown) =>
   error instanceof ApiError ? error.message : 'Something went wrong. Please try again.';
