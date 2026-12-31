@@ -24,10 +24,10 @@ export default function Home() {
   );
 
   if (name === undefined) return null;
-  return name ? <Scans /> : <NameForm onSaved={setName} />;
+  return name ? <Scans name={name} /> : <NameForm onSaved={setName} />;
 }
 
-function Scans() {
+function Scans({ name }: { name: string }) {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const [scans, setScans] = useState<ScanSummary[] | null>(null);
@@ -91,6 +91,7 @@ function Scans() {
               <Ionicons name="information-circle-outline" size={28} color={colors.muted} />
             </Pressable>
           </View>
+          <Text style={styles.welcome}>Welcome {name}</Text>
           <Text style={styles.intro}>
             Take a close, well lit photo of a leaf or the whole plant to see how it is doing.
           </Text>
@@ -148,6 +149,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   title: { flex: 1, fontSize: 24, fontWeight: '800', color: colors.text },
+  welcome: { fontSize: 20, fontWeight: '700', color: colors.primary },
   intro: { fontSize: 16, lineHeight: 23, color: colors.muted },
   section: { fontSize: 19, fontWeight: '700', color: colors.text, marginTop: 14 },
   empty: { fontSize: 15, color: colors.muted },

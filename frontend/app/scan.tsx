@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Button, Notice } from '@/components/ui';
 import { analyzePlant, ApiError } from '@/lib/api';
+import { readName } from '@/lib/name';
 import { chosenPhoto, preparePhoto } from '@/lib/photo';
 import { colors } from '@/lib/theme';
 
@@ -21,6 +22,12 @@ export default function ScanScreen() {
     setBusy(true);
     setError(null);
     try {
+      // The home screen asks for the name. It can be missing here if the history was
+      // deleted and the person then came back with the browser's Forward button.
+      if (!(await readName())) {
+        router.dismissTo('/');
+        return;
+      }
       const scan = await analyzePlant(await preparePhoto(uri));
       // Replaces this screen, so going back from the report leads home.
       router.replace({ pathname: '/result/[id]', params: { id: scan.id } });
