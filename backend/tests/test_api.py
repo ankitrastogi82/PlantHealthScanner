@@ -104,6 +104,34 @@ def test_daily_limits(client, monkeypatch):
     assert scan(client, register(client)).status_code == 429
 
 
+def test_scans_saved_before_the_new_sections_still_open(client):
+    me = register(client)
+    scan_id = scan(client, me).json()["id"]
+    old = {"$unset": {"home_remedies": "", "medicine_fixes": ""}}
+    client.portal.call(server.db.plant_scans.update_one, {"id": scan_id}, old)
+    opened = client.get(f"/api/scans/{scan_id}", headers=me).json()
+    assert opened["home_remedies"] == opened["medicine_fixes"] == []
+
+
+def test_medicine_links_are_built_by_the_server(client, monkeypatch):
+    medicine = {"name": "Neem oil & soap", "amazon_url": "https://example.com/made-up"}
+
+    async def fake_ask(_):
+        return json.dumps({**GOOD, "home_remedies": ["Wipe"], "medicine_fixes": [medicine]})
+
+    monkeypatch.setenv("OPENAI_API_KEY", "test")
+    monkeypatch.setattr(analysis, "_ask_openai", fake_ask)
+    me = register(client)
+    result = scan(client, me).json()
+    assert result["home_remedies"] == ["Wipe"]
+    url = "https://www.amazon.in/s?k=Neem+oil+%26+soap+for+plants&s=review-rank"
+    assert result["medicine_fixes"] == [
+        {"name": "Neem oil & soap", "how_to_use": "", "amazon_url": url}
+    ]
+    opened = client.get(f"/api/scans/{result['id']}", headers=me).json()
+    assert opened["medicine_fixes"] == result["medicine_fixes"]
+
+
 GOOD = {
     "is_plant": True,
     "plant_name": "Tomato",

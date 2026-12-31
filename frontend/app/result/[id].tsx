@@ -1,13 +1,13 @@
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { type ComponentRef, useCallback, useRef, useState } from 'react';
-import { ActivityIndicator, Image, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Image, Linking, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { captureRef } from 'react-native-view-shot';
 
 import { Button, Card, Notice, StatusBadge } from '@/components/ui';
 import { deleteScan, errorMessage, getScan, type Scan } from '@/lib/api';
 import { confirmDelete } from '@/lib/confirm';
-import { scanTitle, shareImage, shareTextFile, shareToWhatsApp } from '@/lib/share';
+import { MEDICINE_WARNING, scanTitle, shareImage, shareTextFile, shareToWhatsApp } from '@/lib/share';
 import { colors } from '@/lib/theme';
 
 const Bullets = ({ items, empty }: { items: string[]; empty: string }) =>
@@ -68,6 +68,15 @@ export default function ResultScreen() {
   const sharePicture = () =>
     share(async () => shareImage(await captureRef(report, { format: 'png', quality: 1 })));
 
+  const openLink = async (url: string) => {
+    setError(null);
+    try {
+      await Linking.openURL(url);
+    } catch {
+      setError('Amazon could not be opened. Please try again.');
+    }
+  };
+
   const remove = async () => {
     if (!(await confirmDelete('Delete this scan?', 'The photo and report will be gone for good.'))) {
       return;
@@ -107,6 +116,30 @@ export default function ResultScreen() {
         <Card title="What to do" icon="medkit">
           <Bullets items={scan.remedies} empty="Keep up your usual care." />
         </Card>
+        {scan.home_remedies.length > 0 && (
+          <Card title="Home remedies" icon="home">
+            <Bullets items={scan.home_remedies} empty="" />
+          </Card>
+        )}
+        {scan.medicine_fixes.length > 0 && (
+          <Card title="Medicines" icon="flask">
+            {scan.medicine_fixes.map((medicine, index) => (
+              <View key={index} style={styles.medicine}>
+                <Text style={styles.medicineName}>{medicine.name}</Text>
+                {!!medicine.how_to_use && <Text style={styles.body}>{medicine.how_to_use}</Text>}
+                <Text
+                  accessibilityRole="link"
+                  accessibilityLabel={`Search Amazon for ${medicine.name}`}
+                  style={styles.link}
+                  onPress={() => openLink(medicine.amazon_url)}
+                >
+                  See top-rated options on Amazon
+                </Text>
+              </View>
+            ))}
+            <Text style={styles.date}>{MEDICINE_WARNING}</Text>
+          </Card>
+        )}
         {!!scan.detailed_analysis && (
           <Card title="More detail" icon="document-text">
             <Text style={styles.body}>{scan.detailed_analysis}</Text>
@@ -159,5 +192,15 @@ const styles = StyleSheet.create({
   title: { fontSize: 26, fontWeight: '800', color: colors.text },
   date: { fontSize: 14, lineHeight: 20, color: colors.muted },
   bullet: { flexDirection: 'row', gap: 8 },
+  medicine: { gap: 4 },
+  medicineName: { fontSize: 16, lineHeight: 24, fontWeight: '700', color: colors.text },
+  link: {
+    fontSize: 16,
+    lineHeight: 24,
+    paddingVertical: 10,
+    fontWeight: '600',
+    color: colors.primary,
+    textDecorationLine: 'underline',
+  },
   body: { fontSize: 16, lineHeight: 24, color: colors.text },
 });

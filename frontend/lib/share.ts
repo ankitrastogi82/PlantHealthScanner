@@ -2,12 +2,18 @@ import { File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 import { Linking } from 'react-native';
 
-import type { Scan } from './api';
+import type { MedicineFix, Scan } from './api';
 
 const bullets = (items: string[], empty: string) =>
   (items.length ? items : [empty]).map((item) => `• ${item}`).join('\n');
 
 export const scanTitle = (scan: { plant_name: string }) => scan.plant_name || 'Your plant';
+
+export const MEDICINE_WARNING =
+  'Suggested by AI. Check with a local expert, and follow the product label.';
+
+const medicineText = ({ name, how_to_use, amazon_url }: MedicineFix) =>
+  [name, how_to_use, `Search Amazon: ${amazon_url}`].filter(Boolean).join('\n  ');
 
 export function reportText(scan: Scan): string {
   return [
@@ -16,6 +22,10 @@ export function reportText(scan: Scan): string {
     `${scanTitle(scan)}: ${scan.health_status}`,
     `Issues\n${bullets(scan.issues, 'None found')}`,
     `What to do\n${bullets(scan.remedies, 'Keep up your usual care')}`,
+    scan.home_remedies.length ? `Home remedies\n${bullets(scan.home_remedies, '')}` : null,
+    scan.medicine_fixes.length
+      ? `Medicines\n${bullets(scan.medicine_fixes.map(medicineText), '')}\n${MEDICINE_WARNING}`
+      : null,
     scan.detailed_analysis,
     `Checked on ${new Date(scan.timestamp).toLocaleString()} with Plant Health Scanner`,
   ]

@@ -121,6 +121,9 @@ class ScanSummary(BaseModel):
 class Scan(ScanSummary):
     issues: List[str]
     remedies: List[str]
+    # Scans saved before these were added do not have them.
+    home_remedies: List[str] = []
+    medicine_fixes: List[analysis.MedicineFix] = []
     detailed_analysis: str
     image_base64: str
 
@@ -201,6 +204,8 @@ async def analyze_plant(request: AnalyzeRequest, device_id: str = Depends(curren
         health_status=report.health_status,
         issues=report.issues,
         remedies=report.remedies,
+        home_remedies=report.home_remedies,
+        medicine_fixes=report.medicine_fixes,
         detailed_analysis=report.detailed_analysis,
         image_base64=as_data_uri(photo),
         thumbnail=as_data_uri(thumbnail),

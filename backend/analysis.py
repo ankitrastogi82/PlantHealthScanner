@@ -2,9 +2,10 @@
 import json
 import os
 from typing import List, Literal
+from urllib.parse import urlencode
 
 import httpx
-from pydantic import BaseModel, ValidationError
+from pydantic import BaseModel, ValidationError, computed_field
 
 HealthStatus = Literal[
     "Healthy", "Minor Issues", "Moderate Issues", "Severe Issues", "Critical"
@@ -21,12 +22,44 @@ USER_PROMPT = """Look at this photo and reply with only a JSON object in this sh
   "plant_name": "common name, or an empty string if you are not sure",
   "health_status": "Healthy | Minor Issues | Moderate Issues | Severe Issues | Critical",
   "issues": ["short description of each visible problem"],
-  "remedies": ["one practical step each, most important first"],
+  "remedies": ["one practical care step each, most important first"],
+  "home_remedies": ["a remedy made from common household items, and how to use it"],
+  "medicine_fixes": [
+    {
+      "name": "generic name of the medicine, such as its active ingredient and strength",
+      "how_to_use": "which of the issues it treats and how to apply it"
+    }
+  ],
   "detailed_analysis": "two or three short paragraphs, with care tips and prevention"
 }
 Set is_plant to false if the photo does not clearly show a plant or part of one.
 Use an empty issues list for a healthy plant. Say so when the photo is not clear
-enough to be certain. Do not use Markdown."""
+enough to be certain. Do not use Markdown.
+
+Rules for home_remedies and medicine_fixes:
+- Give up to 3 of each, best match for the diagnosed issues first.
+- Only include treatments that are well established for that exact problem. Never
+  invent a remedy, medicine, strength or claim. Use an empty list when the plant is
+  healthy, when the cause is unclear, or when nothing suitable is known.
+- A medicine is a garden product such as a fungicide, insecticide or plant nutrient.
+  It must be sold to home gardeners in India and not be banned or restricted there.
+  Prefer the least toxic option that works.
+- In name, give no brand, price, rating or link.
+- In how_to_use, do not state a dose. Tell the reader to follow the product label.
+- Keep home remedies and medicines out of the remedies list."""
+
+
+class MedicineFix(BaseModel):
+    name: str
+    how_to_use: str = ""
+
+    @computed_field
+    @property
+    def amazon_url(self) -> str:
+        # The AI cannot look up products, so a product link from it could be made up.
+        # This opens a real search instead, with the best customer reviews first.
+        query = urlencode({"k": f"{self.name} for plants", "s": "review-rank"})
+        return f"https://www.amazon.in/s?{query}"
 
 
 class Report(BaseModel):
@@ -35,6 +68,8 @@ class Report(BaseModel):
     health_status: HealthStatus
     issues: List[str] = []
     remedies: List[str] = []
+    home_remedies: List[str] = []
+    medicine_fixes: List[MedicineFix] = []
     detailed_analysis: str = ""
 
 
@@ -57,6 +92,13 @@ SAMPLE_REPORT = Report(
         "Check the soil 3 cm down and water only when it feels dry",
         "Feed with a balanced fertiliser every two weeks while it is growing",
         "Trim the brown tips with clean scissors",
+    ],
+    home_remedies=["Water with rainwater, or tap water left to stand overnight"],
+    medicine_fixes=[
+        MedicineFix(
+            name="Chelated iron",
+            how_to_use="For yellowing between the veins. Follow the product label.",
+        )
     ],
     detailed_analysis=(
         "This is a sample report, not an analysis of your photo. The server has no "

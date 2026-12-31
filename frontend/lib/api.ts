@@ -12,9 +12,17 @@ export interface ScanSummary {
   timestamp: string;
 }
 
+export interface MedicineFix {
+  name: string;
+  how_to_use: string;
+  amazon_url: string;
+}
+
 export interface Scan extends ScanSummary {
   issues: string[];
   remedies: string[];
+  home_remedies: string[];
+  medicine_fixes: MedicineFix[];
   detailed_analysis: string;
   image_base64: string;
 }
