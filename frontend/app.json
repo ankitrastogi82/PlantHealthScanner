@@ -1,46 +1,54 @@
 {
   "expo": {
     "name": "Plant Health Scanner",
-    "slug": "frontend",
+    "slug": "plant-health-scanner",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
-    "scheme": "frontend",
-    "userInterfaceStyle": "automatic",
-    "newArchEnabled": true,
+    "scheme": "planthealthscanner",
+    "userInterfaceStyle": "light",
     "ios": {
       "supportsTablet": true,
-      "infoPlist": {
-        "NSCameraUsageDescription": "Take photos of plants to analyze health",
-        "NSPhotoLibraryUsageDescription": "Choose plant photos from your library"
-      }
+      "bundleIdentifier": "com.ankitrastogi82.planthealthscanner"
     },
     "android": {
+      "package": "com.ankitrastogi82.planthealthscanner",
       "adaptiveIcon": {
         "foregroundImage": "./assets/images/adaptive-icon.png",
-        "backgroundColor": "#000"
+        "backgroundColor": "#2E7D32"
       },
-      "edgeToEdgeEnabled": true,
-      "permissions": [
-        "CAMERA",
-        "READ_EXTERNAL_STORAGE",
-        "WRITE_EXTERNAL_STORAGE"
+      "blockedPermissions": [
+        "android.permission.SYSTEM_ALERT_WINDOW"
       ]
     },
     "web": {
       "bundler": "metro",
-      "output": "static",
+      "output": "single",
       "favicon": "./assets/images/favicon.png"
     },
     "plugins": [
       "expo-router",
       [
+        "expo-secure-store",
+        {
+          "faceIDPermission": false
+        }
+      ],
+      "expo-sharing",
+      [
+        "expo-image-picker",
+        {
+          "cameraPermission": "Take photos of your plants to check their health.",
+          "photosPermission": "Choose plant photos to check their health.",
+          "microphonePermission": false
+        }
+      ],
+      [
         "expo-splash-screen",
         {
           "image": "./assets/images/splash-icon.png",
-          "imageWidth": 200,
-          "resizeMode": "contain",
-          "backgroundColor": "#000"
+          "imageWidth": 180,
+          "backgroundColor": "#F4F7F2"
         }
       ]
     ],
